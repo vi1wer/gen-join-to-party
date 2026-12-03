@@ -414,7 +414,7 @@ export async function shareCanvas(canvas: HTMLCanvasElement, filename: string): 
 export function defaultData(): InvitationData {
   return {
     guestName: '',
-    dateTime: '25 октября в 17:00',
+    dateTime: '',
     contactPhone: '',
     contactName: '',
     venueId: 'yamasheva',

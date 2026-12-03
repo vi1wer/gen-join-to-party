@@ -182,6 +182,9 @@ export function bindPartyDateTimePicker(
     onChange()
   }
 
+  input.value = ''
+  delete input.dataset.iso
+
   const fp = flatpickr(input, {
     locale: Russian,
     enableTime: false,
@@ -189,17 +192,14 @@ export function bindPartyDateTimePicker(
     dateFormat: 'd.m.Y',
     allowInput: false,
     disableMobile: true,
-    defaultDate: defaultPartyDate(),
     onChange: (selectedDates, _str, instance) => {
       if (!selectedDates[0]) return
       // Date pick keeps the calendar open so the user can set time next.
       commit(instance, selectedDates[0])
     },
     onReady: (_dates, _str, instance) => {
-      const current = clampPartyDate(instance.selectedDates[0] ?? defaultPartyDate())
-      selectedHour = current.getHours()
-      selectedMinute = current.getMinutes()
-      instance.setDate(current, false)
+      selectedHour = 17
+      selectedMinute = 0
 
       sideEl = buildTimeSide(selectedHour, selectedMinute)
       instance.calendarContainer.classList.add('has-side-time')
@@ -226,7 +226,6 @@ export function bindPartyDateTimePicker(
         }
       })
 
-      syncInputDisplay(input, current)
       requestAnimationFrame(() => {
         if (!sideEl) return
         setActiveHour(sideEl, selectedHour)
@@ -248,5 +247,5 @@ export function bindPartyDateTimePicker(
 }
 
 export function readPickerIso(input: HTMLInputElement): string {
-  return input.dataset.iso || defaultDateTimeLocalValue()
+  return input.dataset.iso || ''
 }

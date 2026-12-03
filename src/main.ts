@@ -16,7 +16,7 @@ import {
   readPickerIso,
 } from './dateTime'
 import { bindRuPhoneMask } from './phoneMask'
-import { DEFAULT_VENUE_ID, VENUES, type VenueId } from './venues'
+import { VENUES, type VenueId } from './venues'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 if (!app) throw new Error('#app not found')
@@ -45,15 +45,15 @@ app.innerHTML = `
             <label for="dateTime">Дата и время</label>
             <input id="dateTime" name="dateTime" type="text"
               class="datetime-input" placeholder="Выберите дату и время" readonly />
-            <p class="hint">Выберите дату и время в одном окне</p>
           </div>
 
           <div class="field">
             <label for="venueId">Адрес центра</label>
             <select id="venueId" name="venueId" class="venue-select">
+              <option value="" selected disabled>Выберите адрес центра</option>
               ${VENUES.map(
                 (v) =>
-                  `<option value="${v.id}"${v.id === DEFAULT_VENUE_ID ? ' selected' : ''}>${escapeAttr(v.label)}</option>`,
+                  `<option value="${v.id}">${escapeAttr(v.label)}</option>`,
               ).join('')}
             </select>
           </div>
@@ -114,12 +114,14 @@ const phoneInput = document.querySelector('#contactPhone') as HTMLInputElement
 const venueSelect = document.querySelector('#venueId') as HTMLSelectElement
 
 function readForm(): InvitationData {
+  const iso = readPickerIso(dateTimeInput)
+  const venueValue = venueSelect.value
   return {
     guestName: (document.querySelector('#guestName') as HTMLInputElement).value,
-    dateTime: formatRuDateTime(readPickerIso(dateTimeInput)),
+    dateTime: iso ? formatRuDateTime(iso) : '',
     contactPhone: phoneInput.value,
     contactName: (document.querySelector('#contactName') as HTMLInputElement).value,
-    venueId: venueSelect.value as VenueId,
+    venueId: (venueValue || 'yamasheva') as VenueId,
   }
 }
 
