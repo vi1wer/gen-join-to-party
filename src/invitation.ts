@@ -34,13 +34,13 @@ const PALETTE = {
   badgeGlyph: '#16233f',
 }
 
-/** Montserrat Black — только «ПРИГЛАШЕНИЕ» */
-const FONT_TITLE = '"Montserrat Black", sans-serif'
+/** Montserrat SemiBold — «ПРИГЛАШЕНИЕ» (жирность как на образце) */
+const FONT_TITLE = 'Montserrat, sans-serif'
 /** Rubik: 400 = Regular (ближе к образцу), 700 = Bold (жирный) */
 const FONT_BODY = 'Rubik, sans-serif'
 const MEDIUM = 400
 const BOLD = 700
-const BLACK = 900
+const TITLE = 600
 
 type Assets = {
   bg: HTMLImageElement
@@ -68,7 +68,7 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
 
 export async function loadInvitationAssets(): Promise<void> {
   if (assets) return
-  const bust = '?v=43'
+  const bust = '?v=44'
   const base = import.meta.env.BASE_URL
   const [bg, logo, icons, cta] = await Promise.all([
     loadImage(`${base}bg.png${bust}`),
@@ -82,7 +82,7 @@ export async function loadInvitationAssets(): Promise<void> {
 export async function waitForFonts(): Promise<void> {
   if (!document.fonts) return
   await Promise.all([
-    document.fonts.load(`${BLACK} 160px ${FONT_TITLE}`),
+    document.fonts.load(`${TITLE} 160px ${FONT_TITLE}`),
     document.fonts.load(`${BOLD} 60px ${FONT_BODY}`),
     document.fonts.load(`${MEDIUM} 60px ${FONT_BODY}`),
   ])
@@ -311,9 +311,9 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
   // Title: cap height 169–221 and width 74–657 — match both via letter spacing
   ctx.fillStyle = PALETTE.gold
   const titleText = 'ПРИГЛАШЕНИЕ'
-  const probe = inkBox(ctx, titleText, fontOf(BLACK, 200, FONT_TITLE))
+  const probe = inkBox(ctx, titleText, fontOf(TITLE, 200, FONT_TITLE))
   const titleSize = (200 * Y(221 - 169)) / probe.ascent
-  const titleFont = fontOf(BLACK, titleSize, FONT_TITLE)
+  const titleFont = fontOf(TITLE, titleSize, FONT_TITLE)
   const natural = inkBox(ctx, titleText, titleFont)
   ctx.letterSpacing = `${(X(657 - 74) - natural.width) / (titleText.length - 1)}px`
   const titleBox = inkBox(ctx, titleText, titleFont)
