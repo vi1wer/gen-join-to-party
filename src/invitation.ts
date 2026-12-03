@@ -15,24 +15,32 @@ export type InvitationData = {
 export const CARD_W = 1748
 export const CARD_H = 2480
 
-const EDGE_X = 80
-const EDGE_TOP = 24
-const EDGE_BOTTOM = 24
-const FOOTER_H = 220
+/**
+ * Layout is measured on the reference sample (724 × 1024 px).
+ * All coordinates below are sample px: ink left / ink top / ink width.
+ */
+const SAMPLE_W = 724
+const SAMPLE_H = 1024
+const SX = CARD_W / SAMPLE_W
+const SY = CARD_H / SAMPLE_H
+const X = (v: number): number => v * SX
+const Y = (v: number): number => v * SY
 
 const PALETTE = {
   text: '#ffffff',
-  muted: 'rgba(255,255,255,0.94)',
-  soft: 'rgba(255,255,255,0.82)',
-  gold: '#f0b400',
-  line: 'rgba(255,255,255,0.55)',
+  soft: 'rgba(255,255,255,0.92)',
+  gold: '#f9a602',
+  line: 'rgba(255,255,255,0.75)',
+  badgeGlyph: '#16233f',
 }
 
 /** Montserrat Black — только «ПРИГЛАШЕНИЕ» */
 const FONT_TITLE = '"Montserrat Black", sans-serif'
-/** Прежние шрифты для остального текста */
-const FONT_BRAND = 'Unbounded, sans-serif'
-const FONT_BODY = 'Manrope, sans-serif'
+/** Rubik: 400 = Regular (ближе к образцу), 700 = Bold (жирный) */
+const FONT_BODY = 'Rubik, sans-serif'
+const MEDIUM = 400
+const BOLD = 700
+const BLACK = 900
 
 type Assets = {
   bg: HTMLImageElement
@@ -40,6 +48,14 @@ type Assets = {
   icons: HTMLImageElement
   cta: HTMLImageElement
 }
+
+type Box = { x: number; y: number; w: number; h: number }
+type Rect = { l: number; t: number; r: number; b: number }
+
+/** Opaque content boxes inside the PNG assets (asset px) */
+const LOGO_CONTENT: Box = { x: 20, y: 20, w: 1342, h: 847 }
+const ICONS_CONTENT: Box = { x: 49, y: 16, w: 1005, h: 140 }
+const CTA_CONTENT: Box = { x: 0, y: 0, w: 887, h: 320 }
 
 let assets: Assets | null = null
 
@@ -52,7 +68,7 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
 
 export async function loadInvitationAssets(): Promise<void> {
   if (assets) return
-  const bust = '?v=37'
+  const bust = '?v=43'
   const base = import.meta.env.BASE_URL
   const [bg, logo, icons, cta] = await Promise.all([
     loadImage(`${base}bg.png${bust}`),
@@ -66,31 +82,88 @@ export async function loadInvitationAssets(): Promise<void> {
 export async function waitForFonts(): Promise<void> {
   if (!document.fonts) return
   await Promise.all([
-    document.fonts.load(`900 160px ${FONT_TITLE}`),
-    document.fonts.load(`800 120px ${FONT_BRAND}`),
-    document.fonts.load(`700 90px ${FONT_BODY}`),
-    document.fonts.load(`600 56px ${FONT_BODY}`),
-    document.fonts.load(`500 40px ${FONT_BODY}`),
+    document.fonts.load(`${BLACK} 160px ${FONT_TITLE}`),
+    document.fonts.load(`${BOLD} 60px ${FONT_BODY}`),
+    document.fonts.load(`${MEDIUM} 60px ${FONT_BODY}`),
   ])
   await document.fonts.ready
 }
 
-function fitSize(
+function fontOf(weight: number, size: number, family = FONT_BODY): string {
+  return `${weight} ${size}px ${family}`
+}
+
+function inkBox(ctx: CanvasRenderingContext2D, text: string, font: string) {
+  ctx.font = font
+  ctx.textAlign = 'left'
+  const m = ctx.measureText(text)
+  return {
+    left: m.actualBoundingBoxLeft,
+    right: m.actualBoundingBoxRight,
+    ascent: m.actualBoundingBoxAscent,
+    width: m.actualBoundingBoxLeft + m.actualBoundingBoxRight,
+  }
+}
+
+/** Font size at which the ink of `text` is `inkW` sample px wide */
+function sizeForInk(
   ctx: CanvasRenderingContext2D,
   text: string,
-  maxWidth: number,
-  preferred: number,
-  min: number,
-  fontFamily: string,
   weight: number,
+  inkW: number,
+  family = FONT_BODY,
 ): number {
-  let size = preferred
-  ctx.font = `${weight} ${size}px ${fontFamily}`
-  while (size > min && ctx.measureText(text).width > maxWidth) {
-    size -= 1
-    ctx.font = `${weight} ${size}px ${fontFamily}`
-  }
-  return size
+  const probe = 200
+  const box = inkBox(ctx, text, fontOf(weight, probe, family))
+  return (probe * X(inkW)) / box.width
+}
+
+type Line = { size: number; baseline: number }
+
+/** Size from the sample text width, baseline from the sample ink top */
+function lineFromRef(
+  ctx: CanvasRenderingContext2D,
+  ref: string,
+  weight: number,
+  inkW: number,
+  inkTop: number,
+  family = FONT_BODY,
+): Line {
+  const size = sizeForInk(ctx, ref, weight, inkW, family)
+  const box = inkBox(ctx, ref, fontOf(weight, size, family))
+  return { size, baseline: Y(inkTop) + box.ascent }
+}
+
+/** Shrink so real (user) text never exceeds maxW canvas px */
+function capToWidth(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  weight: number,
+  size: number,
+  maxW: number,
+  family = FONT_BODY,
+): number {
+  const box = inkBox(ctx, text, fontOf(weight, size, family))
+  return box.width > maxW ? (size * maxW) / box.width : size
+}
+
+/** Ink starts at x; returns ink right edge */
+function drawLeft(ctx: CanvasRenderingContext2D, text: string, font: string, x: number, baseline: number): number {
+  const box = inkBox(ctx, text, font)
+  ctx.fillText(text, x + box.left, baseline)
+  return x + box.width
+}
+
+/** Ink ends at xRight */
+function drawRight(ctx: CanvasRenderingContext2D, text: string, font: string, xRight: number, baseline: number): void {
+  const box = inkBox(ctx, text, font)
+  ctx.fillText(text, xRight - box.right, baseline)
+}
+
+/** Ink centered on cx */
+function drawCenter(ctx: CanvasRenderingContext2D, text: string, font: string, cx: number, baseline: number): void {
+  const box = inkBox(ctx, text, font)
+  ctx.fillText(text, cx - box.width / 2 + box.left, baseline)
 }
 
 function drawCoverBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number): void {
@@ -98,27 +171,29 @@ function drawCoverBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElemen
   const dw = img.width * scale
   const dh = img.height * scale
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh)
+
+  // Tone bg.png (cyan-blue) to the sample's dark navy, darker toward the bottom
+  ctx.save()
+  ctx.globalCompositeOperation = 'color'
+  ctx.fillStyle = 'rgb(18, 32, 62)'
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'source-over'
+  const shade = ctx.createLinearGradient(0, 0, 0, h)
+  shade.addColorStop(0, 'rgba(0,0,0,0)')
+  shade.addColorStop(1, 'rgba(0,0,0,0.2)')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, w, h)
+  ctx.restore()
 }
 
-function containedSize(
-  img: HTMLImageElement,
-  maxW: number,
-  maxH: number,
-): { w: number; h: number } {
-  const scale = Math.min(maxW / img.width, maxH / img.height)
-  return { w: img.width * scale, h: img.height * scale }
-}
-
-function drawContained(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  cx: number,
-  cy: number,
-  maxW: number,
-  maxH: number,
-): void {
-  const { w: dw, h: dh } = containedSize(img, maxW, maxH)
-  ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh)
+/** Fit the asset's content box into a sample rect (contained, centered) */
+function drawContent(ctx: CanvasRenderingContext2D, img: HTMLImageElement, content: Box, rect: Rect): void {
+  const s = Math.min(X(rect.r - rect.l) / content.w, Y(rect.b - rect.t) / content.h)
+  const cx = X((rect.l + rect.r) / 2)
+  const cy = Y((rect.t + rect.b) / 2)
+  const dx = cx - (content.x + content.w / 2) * s
+  const dy = cy - (content.y + content.h / 2) * s
+  ctx.drawImage(img, dx, dy, img.width * s, img.height * s)
 }
 
 function roundRectPath(
@@ -139,107 +214,83 @@ function roundRectPath(
   ctx.closePath()
 }
 
-function drawFooter(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  venue: Venue,
-  lineY: number,
-  left = EDGE_X,
-): void {
-  const right = w - EDGE_X
+function drawFooter(ctx: CanvasRenderingContext2D, venue: Venue): void {
+  ctx.fillStyle = PALETTE.line
+  ctx.fillRect(X(60), Y(886), X(670 - 60), Y(2))
 
-  ctx.strokeStyle = PALETTE.line
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(left, lineY)
-  ctx.lineTo(right, lineY)
-  ctx.stroke()
-
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
+  // LASERLAND (обычный) + КАЗАНЬ (жирный)
   ctx.fillStyle = PALETTE.text
-  ctx.font = `700 40px ${FONT_BRAND}`
-  const brand = 'LASERLAND '
-  ctx.fillText(brand, left, lineY + 62)
-  const brandW = ctx.measureText(brand).width
-  ctx.font = `800 40px ${FONT_BRAND}`
-  ctx.fillText('КАЗАНЬ', left + brandW, lineY + 62)
+  const brand = lineFromRef(ctx, 'LASERLAND', MEDIUM, 142, 907)
+  const brandRight = drawLeft(ctx, 'LASERLAND', fontOf(MEDIUM, brand.size), X(61), brand.baseline)
+  drawLeft(ctx, 'КАЗАНЬ', fontOf(BOLD, brand.size), brandRight + X(10), brand.baseline)
 
-  const addrMaxW = w * 0.54
+  // Address: sample has one line; extra venue lines push phone/site down by one row each
   ctx.fillStyle = PALETTE.soft
-  let addrY = lineY + 110
-  for (const line of venue.addressLines) {
-    const size = fitSize(ctx, line, addrMaxW, 28, 18, FONT_BODY, 500)
-    ctx.font = `500 ${size}px ${FONT_BODY}`
-    ctx.fillText(line, left, addrY)
-    addrY += size + 10
-  }
+  const addr = lineFromRef(ctx, 'Казань, проспект Ямашева, 115А', MEDIUM, 243, 935)
+  const addrStep = Y(17)
+  venue.addressLines.forEach((line, i) => {
+    const size = capToWidth(ctx, line, MEDIUM, addr.size, X(500 - 60))
+    drawLeft(ctx, line, fontOf(MEDIUM, size), X(60), addr.baseline + i * addrStep)
+  })
+  const extraRows = Math.max(0, venue.addressLines.length - 1) * addrStep
 
   ctx.fillStyle = PALETTE.text
-  ctx.font = `600 30px ${FONT_BODY}`
-  const phoneY = Math.max(addrY + 16, lineY + 186)
-  ctx.fillText(venue.phone, left, phoneY)
+  const phone = lineFromRef(ctx, '+7 (843) 211-06-99', MEDIUM, 155, 965)
+  drawLeft(ctx, venue.phone, fontOf(MEDIUM, phone.size), X(60), phone.baseline + extraRows)
 
-  ctx.textAlign = 'right'
-  const drawSocialBadge = (cx: number, cy: number, drawGlyph: () => void) => {
+  const site = lineFromRef(ctx, 'KAZAN.LASER-LAND.RU', MEDIUM, 243, 966)
+  drawRight(ctx, venue.site, fontOf(MEDIUM, site.size), X(669), site.baseline + extraRows)
+
+  // Social rows: badge Ø21 at x 513–533, handle ink ends at 670
+  const handle = lineFromRef(ctx, 'LASERLANDKZN', MEDIUM, 130, 913)
+  const handleFont = fontOf(MEDIUM, handle.size)
+  const badgeR = X(10.5)
+  const badgeX = X(523)
+  const drawBadge = (cy: number, glyph: (cx: number, cy: number) => void) => {
     ctx.fillStyle = 'rgba(255,255,255,0.95)'
     ctx.beginPath()
-    ctx.arc(cx, cy, 17, 0, Math.PI * 2)
+    ctx.arc(badgeX, cy, badgeR, 0, Math.PI * 2)
     ctx.fill()
-    drawGlyph()
+    glyph(badgeX, cy)
   }
 
-  const row = (handle: string, yy: number, drawGlyph: (cx: number, cy: number) => void) => {
-    ctx.font = `600 26px ${FONT_BODY}`
-    const tw = ctx.measureText(handle).width
-    const cx = right - tw - 42
-    const cy = yy - 8
-    drawSocialBadge(cx, cy, () => drawGlyph(cx, cy))
-    ctx.textAlign = 'right'
-    ctx.textBaseline = 'alphabetic'
-    ctx.fillStyle = PALETTE.soft
-    ctx.font = `600 26px ${FONT_BODY}`
-    ctx.fillText(handle, right, yy)
-  }
-
-  row(venue.vk, lineY + 62, (cx, cy) => {
-    ctx.fillStyle = '#10243f'
-    ctx.font = `800 13px ${FONT_BODY}`
+  drawBadge(Y(917), (cx, cy) => {
+    ctx.fillStyle = PALETTE.badgeGlyph
+    ctx.font = fontOf(BOLD, badgeR * 0.9)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('VK', cx, cy)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
   })
+  ctx.fillStyle = PALETTE.soft
+  drawRight(ctx, venue.vk, handleFont, X(670), handle.baseline)
 
-  row(venue.instagram, lineY + 116, (cx, cy) => {
-    // Classic Instagram camera pictogram
-    ctx.strokeStyle = '#10243f'
-    ctx.fillStyle = '#10243f'
-    ctx.lineWidth = 1.8
+  const igShift = Y(940 - 913)
+  drawBadge(Y(946.5), (cx, cy) => {
+    ctx.strokeStyle = PALETTE.badgeGlyph
+    ctx.fillStyle = PALETTE.badgeGlyph
+    ctx.lineWidth = badgeR * 0.12
     ctx.lineJoin = 'round'
-    const s = 11
-    roundRectPath(ctx, cx - s, cy - s, s * 2, s * 2, 3.2)
+    const s = badgeR * 0.58
+    roundRectPath(ctx, cx - s, cy - s, s * 2, s * 2, s * 0.32)
     ctx.stroke()
     ctx.beginPath()
-    ctx.arc(cx, cy, 4.2, 0, Math.PI * 2)
+    ctx.arc(cx, cy, s * 0.42, 0, Math.PI * 2)
     ctx.stroke()
     ctx.beginPath()
-    ctx.arc(cx + 5.2, cy - 5.2, 1.35, 0, Math.PI * 2)
+    ctx.arc(cx + s * 0.5, cy - s * 0.5, s * 0.12, 0, Math.PI * 2)
     ctx.fill()
   })
-
-  ctx.fillStyle = PALETTE.text
-  ctx.font = `700 26px ${FONT_BODY}`
-  ctx.fillText(venue.site, right, phoneY)
+  ctx.fillStyle = PALETTE.soft
+  drawRight(ctx, venue.instagram, handleFont, X(670), handle.baseline + igShift)
 }
 
 export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData): void {
   if (!assets) return
 
-  const w = CARD_W
-  const h = CARD_H
-  canvas.width = w
-  canvas.height = h
-
+  canvas.width = CARD_W
+  canvas.height = CARD_H
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.imageSmoothingEnabled = true
@@ -247,138 +298,75 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
 
   const guest = data.guestName.trim() || 'Дорогой Друг'
   const when = data.dateTime.trim() || '25 октября в 17:00'
-  const phone = data.contactPhone.trim() || '+7 (___) ___-__-__'
-  const host = data.contactName.trim() || 'Имя'
+  const phone = (data.contactPhone.trim() || '+7 (950) 166-05-10').replace(/\s+/g, '')
+  const host = data.contactName.trim() || 'Юля'
   const venue = getVenue(data.venueId)
-  const contentW = w - EDGE_X * 2
 
-  drawCoverBackground(ctx, assets.bg, w, h)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
+  drawCoverBackground(ctx, assets.bg, CARD_W, CARD_H)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
 
-  /*
-   * Fill A5 with large blocks (fractions of page height).
-   * No tiny type + huge empty air.
-   */
-  const footerLineY = h - EDGE_BOTTOM - FOOTER_H
-  const contact = `По всем вопросам звоните: ${phone} — ${host}`
-  const contactSize = fitSize(ctx, contact, contentW, 42, 24, FONT_BODY, 500)
-  // Two contact-lines above the footer separator
-  const contactY = footerLineY - 18 - contactSize / 2 - contactSize * 2
+  drawContent(ctx, assets.logo, LOGO_CONTENT, { l: 301, t: 36, r: 443, b: 125 })
 
-  // Aggressive fill of A5 — large blocks, tight gaps
-  const top = EDGE_TOP
-  const bottom = contactY - contactSize / 2 - 16
-  const span = bottom - top
-  const g = span * 0.008 // ~tight gap
-
-  const adventure = 'В LaserLand нас ждет космическое приключение,'
-  const adventureSize = fitSize(ctx, adventure, contentW, Math.round(span * 0.024), 30, FONT_BODY, 500)
-
-  const titleWord = 'ПРИГЛАШЕНИЕ'
-  const titleSize = fitSize(ctx, titleWord, contentW, Math.round(span * 0.072), 90, FONT_TITLE, 900)
-  // Logo width = visual span from «Л» to «Ш» in ПРИГЛАШЕНИЕ
-  ctx.font = `900 ${titleSize}px ${FONT_TITLE}`
-  const lToShWidth =
-    ctx.measureText('ПРИГЛАШ').width - ctx.measureText('ПРИГ').width
-  const logoW = Math.max(80, lToShWidth * 0.95)
-  const logoScale = logoW / assets.logo.width
-  const logoH = assets.logo.height * logoScale
-  // Top padding before logo = one adventure line
-  const logoY = top + adventureSize + logoH / 2
-
-  const titleY = logoY + logoH / 2 + g * 1.4 + titleSize / 2
-
-  const invite = 'Приглашаю тебя на свой День рождения, который состоится'
-  const inviteSize = fitSize(ctx, invite, contentW, Math.round(span * 0.024), 30, FONT_BODY, 600)
-  // Same gap (≈ invite font size) under title and under guest name
-  const textGap = inviteSize
-
-  const guestSize = fitSize(ctx, guest, contentW, Math.round(span * 0.042 * 1.6), 62, FONT_BODY, 700)
-  const guestY = titleY + titleSize / 2 + textGap + guestSize / 2
-
-  const dateSize = fitSize(ctx, when, contentW, Math.round(span * 0.034), 40, FONT_BODY, 700)
-  ctx.font = `700 ${dateSize}px ${FONT_BODY}`
-  const dateW = ctx.measureText(when).width
-  const dateOnOwnLine = dateW <= contentW
-  const inviteY = guestY + guestSize / 2 + textGap + inviteSize / 2
-  const dateY = dateOnOwnLine ? inviteY + inviteSize / 2 + g + dateSize / 2 : inviteY
-  const afterDate = (dateOnOwnLine ? dateY : inviteY) + dateSize / 2
-
-  // Gap after date/time = two date font sizes
-  const adventureY = afterDate + dateSize * 2 + adventureSize / 2
-
-  // Same size as adventure line
-  const moreSize = adventureSize
-  const iconsMaxH = span * 0.235
-  const iconsDrawn = containedSize(assets.icons, contentW, iconsMaxH)
-  // Pin icons top edge right under the adventure line (real drawn height)
-  const iconsGap = Math.max(6, Math.round(adventureSize * 0.25))
-  const iconsTop = adventureY + adventureSize / 2 + iconsGap
-  const iconsY = iconsTop + iconsDrawn.h / 2
-  // Left edge of «Лазерные бои» (content, not transparent pad in the strip)
-  const iconsScale = iconsDrawn.w / assets.icons.width
-  const iconsPadL = 49 // transparent left pad in icons-use.png
-  const iconsContentLeft = w / 2 - iconsDrawn.w / 2 + iconsPadL * iconsScale
-  const moreY = iconsTop + iconsDrawn.h + g * 1.2 + moreSize / 2
-
-  // CTA fills remaining — stays large
-  const ctaTop = moreY + moreSize / 24 + g * 1.5
-  const ctaBottom = contactY - contactSize / 2 - 20
-  const ctaSlotH = Math.max(span * 0.16, ctaBottom - ctaTop)
-  const ctaH = ctaSlotH * 0.9
-  const ctaW = Math.min(1555, contentW) * 0.9
-  const ctaY = (ctaTop + ctaBottom) / 2
-
-  drawContained(ctx, assets.logo, w / 2, logoY, logoW, logoH)
-
+  // Title: cap height 169–221 and width 74–657 — match both via letter spacing
   ctx.fillStyle = PALETTE.gold
-  ctx.font = `900 ${titleSize}px ${FONT_TITLE}`
-  ctx.fillText(titleWord, w / 2, titleY)
+  const titleText = 'ПРИГЛАШЕНИЕ'
+  const probe = inkBox(ctx, titleText, fontOf(BLACK, 200, FONT_TITLE))
+  const titleSize = (200 * Y(221 - 169)) / probe.ascent
+  const titleFont = fontOf(BLACK, titleSize, FONT_TITLE)
+  const natural = inkBox(ctx, titleText, titleFont)
+  ctx.letterSpacing = `${(X(657 - 74) - natural.width) / (titleText.length - 1)}px`
+  const titleBox = inkBox(ctx, titleText, titleFont)
+  ctx.fillText(titleText, X(74) + titleBox.left, Y(169) + titleBox.ascent)
+  ctx.letterSpacing = '0px'
 
   ctx.fillStyle = PALETTE.text
-  ctx.font = `700 ${guestSize}px ${FONT_BODY}`
-  ctx.fillText(guest, w / 2, guestY)
+  const guestLine = lineFromRef(ctx, 'Дорогой Друг', MEDIUM, 452, 249)
+  const guestSize = capToWidth(ctx, guest, MEDIUM, guestLine.size, X(667 - 67))
+  drawCenter(ctx, guest, fontOf(MEDIUM, guestSize), X(361.5), guestLine.baseline)
 
-  ctx.fillStyle = PALETTE.muted
-  if (dateOnOwnLine) {
-    ctx.textAlign = 'center'
-    ctx.font = `600 ${inviteSize}px ${FONT_BODY}`
-    ctx.fillText(invite, w / 2, inviteY)
-    ctx.fillStyle = PALETTE.text
-    ctx.font = `700 ${dateSize}px ${FONT_BODY}`
-    ctx.fillText(when, w / 2, dateY)
-  } else {
-    ctx.font = `600 ${inviteSize}px ${FONT_BODY}`
-    const inviteW = ctx.measureText(invite).width
-    ctx.textAlign = 'left'
-    const blockW = inviteW + 18 + dateW
-    const startX = Math.max(EDGE_X, (w - blockW) / 2)
-    ctx.fillText(invite, startX, inviteY)
-    ctx.fillStyle = PALETTE.text
-    ctx.font = `700 ${dateSize}px ${FONT_BODY}`
-    ctx.fillText(when, startX + inviteW + 18, inviteY)
-  }
+  // Two-line invite, left edge 66–67, second line baseline +37
+  const invite1 = 'Приглашаю тебя на свой День рождения,'
+  const inv = lineFromRef(ctx, invite1, BOLD, 601, 335)
+  drawLeft(ctx, invite1, fontOf(BOLD, inv.size), X(67), inv.baseline)
+  const inv2Baseline = inv.baseline + Y(37)
+  const boldRight = drawLeft(ctx, 'который состоится', fontOf(BOLD, inv.size), X(66), inv2Baseline)
+  const dateX = boldRight + X(20)
+  const dateRefSize = sizeForInk(ctx, '25 октября в 17:00', MEDIUM, 261)
+  const dateSize = capToWidth(ctx, when, MEDIUM, dateRefSize, X(670) - dateX)
+  drawLeft(ctx, when, fontOf(MEDIUM, dateSize), dateX, inv2Baseline)
 
-  ctx.textAlign = 'left'
-  ctx.fillStyle = 'rgba(255,255,255,0.9)'
-  ctx.font = `500 ${adventureSize}px ${FONT_BODY}`
-  ctx.fillText(adventure, iconsContentLeft, adventureY)
+  const adventure = 'В LaserLand нас ждет космическое приключение,'
+  const adv = lineFromRef(ctx, adventure, MEDIUM, 579, 435)
+  drawLeft(ctx, adventure, fontOf(MEDIUM, adv.size), X(66), adv.baseline)
 
-  drawContained(ctx, assets.icons, w / 2, iconsY, contentW, iconsMaxH)
+  // Icon strip: content 64–671 wide, glyph tops at ~478 (spacing matches the sample)
+  const iconScale = X(671 - 64) / ICONS_CONTENT.w
+  ctx.drawImage(
+    assets.icons,
+    X(64) - ICONS_CONTENT.x * iconScale,
+    Y(475) - ICONS_CONTENT.y * iconScale,
+    assets.icons.width * iconScale,
+    assets.icons.height * iconScale,
+  )
 
-  ctx.fillStyle = PALETTE.muted
-  ctx.font = `500 ${moreSize}px ${FONT_BODY}`
-  ctx.fillText('и многое другое!', iconsContentLeft, moreY)
-  ctx.textAlign = 'center'
+  const moreText = 'и многое другое!'
+  const more = lineFromRef(ctx, moreText, MEDIUM, 192, 576)
+  drawLeft(ctx, moreText, fontOf(MEDIUM, more.size), X(66), more.baseline)
 
-  drawContained(ctx, assets.cta, w / 2, ctaY, ctaW, ctaH)
+  drawContent(ctx, assets.cta, CTA_CONTENT, { l: 93, t: 613, r: 630, b: 805 })
 
-  ctx.fillStyle = 'rgba(255,255,255,0.9)'
-  ctx.font = `500 ${contactSize}px ${FONT_BODY}`
-  ctx.fillText(contact, w / 2, contactY)
+  // «По всем вопросам звоните:» + phone — host (gap 14 after colon)
+  const contactLabel = 'По всем вопросам звоните:'
+  const contact = lineFromRef(ctx, contactLabel, MEDIUM, 317, 847)
+  const labelRight = drawLeft(ctx, contactLabel, fontOf(MEDIUM, contact.size), X(61), contact.baseline)
+  const contactTail = `${phone} - ${host}`
+  const tailX = labelRight + X(14)
+  const tailRefSize = sizeForInk(ctx, '+7(950)166-05-10 - Юля', MEDIUM, 266)
+  const tailSize = capToWidth(ctx, contactTail, MEDIUM, tailRefSize, X(670) - tailX)
+  drawLeft(ctx, contactTail, fontOf(MEDIUM, tailSize), tailX, contact.baseline)
 
-  drawFooter(ctx, w, venue, footerLineY, iconsContentLeft)
+  drawFooter(ctx, venue)
 }
 
 export function downloadCanvas(canvas: HTMLCanvasElement, filename: string): void {

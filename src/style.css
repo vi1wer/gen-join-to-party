@@ -18,7 +18,7 @@
   --ok: #3ddea8;
   --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   --radius: 18px;
-  font-family: 'Manrope', system-ui, sans-serif;
+  font-family: 'Rubik', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg-deep);
   line-height: 1.45;
@@ -75,7 +75,7 @@ body {
 
 .hero h1 {
   margin: 0;
-  font-family: 'Unbounded', 'Manrope', sans-serif;
+  font-family: 'Unbounded', 'Rubik', sans-serif;
   font-size: clamp(1.45rem, 3vw, 2.2rem);
   font-weight: 700;
   letter-spacing: -0.02em;
