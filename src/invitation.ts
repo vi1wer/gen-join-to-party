@@ -376,6 +376,41 @@ export function downloadCanvas(canvas: HTMLCanvasElement, filename: string): voi
   link.click()
 }
 
+function canvasToPngFile(canvas: HTMLCanvasElement, filename: string): Promise<File> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('Не удалось подготовить картинку'))
+        return
+      }
+      resolve(new File([blob], filename, { type: 'image/png' }))
+    }, 'image/png')
+  })
+}
+
+/** Shares the invitation PNG via the system sheet (messengers on phone). */
+export async function shareCanvas(canvas: HTMLCanvasElement, filename: string): Promise<'shared' | 'unsupported'> {
+  const file = await canvasToPngFile(canvas, filename)
+  const payload: ShareData = {
+    files: [file],
+    title: 'Приглашение',
+    text: 'Приглашение на день рождения',
+  }
+  if (typeof navigator.share !== 'function' || !navigator.canShare?.(payload)) {
+    return 'unsupported'
+  }
+  try {
+    await navigator.share(payload)
+    return 'shared'
+  } catch (error) {
+    // User dismissed the sheet — not an error for the UI
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      return 'shared'
+    }
+    throw error
+  }
+}
+
 export function defaultData(): InvitationData {
   return {
     guestName: '',

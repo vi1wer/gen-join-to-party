@@ -432,8 +432,9 @@ span.flatpickr-weekday {
 }
 
 .actions {
-  display: grid;
+  display: flex;
   gap: 0.65rem;
+  align-items: stretch;
   margin-top: 0.35rem;
 }
 
@@ -462,8 +463,26 @@ button:disabled {
 }
 
 .btn-primary {
+  flex: 1;
   color: #1a1020;
   background: linear-gradient(135deg, var(--accent), #ff7a3d);
+}
+
+.btn-share {
+  flex: 0 0 auto;
+  width: 3.15rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--stroke);
+}
+
+.btn-share svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  display: block;
 }
 
 .btn-secondary {
