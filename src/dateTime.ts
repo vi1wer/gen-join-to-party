@@ -209,8 +209,8 @@ export function bindPartyDateTimePicker(
     enableTime: false,
     closeOnSelect: false,
     dateFormat: 'd.m.Y',
-    // allowInput:true so Flatpickr does NOT set readonly — mobile "Next"
-    // skips readonly fields and would jump from guest name to venue.
+    // Must stay editable (no permanent readonly / inputmode=none), otherwise
+    // mobile keyboard "Next" from guest name skips this field or does nothing.
     allowInput: true,
     disableMobile: true,
     onChange: (selectedDates, _str, instance) => {
@@ -222,10 +222,11 @@ export function bindPartyDateTimePicker(
       selectedHour = 17
       selectedMinute = 0
 
-      // Keep field in mobile tab/"Next" order, but block typing (picker only)
       input.removeAttribute('readonly')
-      input.setAttribute('inputmode', 'none')
+      input.removeAttribute('inputmode')
       input.setAttribute('autocomplete', 'off')
+
+      // Block typing — value only comes from the picker
       const blockTyping = (e: Event): void => {
         e.preventDefault()
       }
@@ -234,10 +235,21 @@ export function bindPartyDateTimePicker(
       input.addEventListener('drop', blockTyping)
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Tab' || e.key === 'Escape') return
-        // Let Enter open/confirm via flatpickr focus; block character keys
         if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete') {
           e.preventDefault()
         }
+      })
+
+      // After "Next" focuses this field, hide the soft keyboard and open picker
+      input.addEventListener('focus', () => {
+        requestAnimationFrame(() => {
+          if (document.activeElement !== input) return
+          input.setAttribute('readonly', 'readonly')
+          instance.open()
+        })
+      })
+      input.addEventListener('blur', () => {
+        input.removeAttribute('readonly')
       })
 
       sideEl = buildTimeSide(selectedHour, selectedMinute)

@@ -129,11 +129,6 @@ body {
   color: var(--muted);
 }
 
-.field .req {
-  color: var(--accent-2);
-  font-weight: 700;
-}
-
 .field.is-invalid input,
 .field.is-invalid select {
   border-color: rgba(255, 47, 120, 0.75);

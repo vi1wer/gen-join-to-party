@@ -43,14 +43,14 @@ app.innerHTML = `
           </div>
 
           <div class="field">
-            <label for="dateTime">Дата и время <span class="req" aria-hidden="true">*</span></label>
+            <label for="dateTime">Дата и время</label>
             <input id="dateTime" name="dateTime" type="text"
               class="datetime-input" placeholder="Когда праздник?" required
-              inputmode="none" autocomplete="off" enterkeyhint="next" />
+              autocomplete="off" enterkeyhint="next" />
           </div>
 
           <div class="field">
-            <label for="venueId">Адрес центра <span class="req" aria-hidden="true">*</span></label>
+            <label for="venueId">Адрес центра</label>
             <select id="venueId" name="venueId" class="venue-select" required>
               <option value="" selected disabled>Куда приезжать?</option>
               ${VENUES.map(
@@ -61,7 +61,7 @@ app.innerHTML = `
           </div>
 
           <div class="field">
-            <label for="contactPhone">Телефон для связи <span class="req" aria-hidden="true">*</span></label>
+            <label for="contactPhone">Телефон для связи</label>
             <input id="contactPhone" name="contactPhone" type="tel"
               value="" autocomplete="tel" inputmode="tel" maxlength="18"
               placeholder="+7 (___) ___-__-__" required enterkeyhint="next" />
@@ -217,10 +217,20 @@ async function init(): Promise<void> {
   }
 }
 
-bindPartyDateTimePicker(dateTimeInput, () => {
+const datePicker = bindPartyDateTimePicker(dateTimeInput, () => {
   setFieldInvalid(dateTimeInput, false)
   scheduleRefresh()
 })
+
+// Desktop Enter / some keyboards: move guest → date explicitly
+const guestNameInput = document.querySelector('#guestName') as HTMLInputElement
+guestNameInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return
+  e.preventDefault()
+  dateTimeInput.focus()
+  datePicker.open()
+})
+
 bindRuPhoneMask(phoneInput, () => {
   if (normalizeRuPhoneDigits(phoneInput.value).length === 11) {
     setFieldInvalid(phoneInput, false)
