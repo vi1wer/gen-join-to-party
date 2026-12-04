@@ -44,13 +44,13 @@ app.innerHTML = `
           <div class="field">
             <label for="dateTime">Дата и время</label>
             <input id="dateTime" name="dateTime" type="text"
-              class="datetime-input" placeholder="Выберите дату и время" readonly />
+              class="datetime-input" placeholder="Когда праздник?" readonly />
           </div>
 
           <div class="field">
             <label for="venueId">Адрес центра</label>
             <select id="venueId" name="venueId" class="venue-select">
-              <option value="" selected disabled>Выберите адрес центра</option>
+              <option value="" selected disabled>Куда приезжать?</option>
               ${VENUES.map(
                 (v) =>
                   `<option value="${v.id}">${escapeAttr(v.label)}</option>`,
@@ -94,10 +94,6 @@ app.innerHTML = `
         </div>
       </section>
     </div>
-
-    <p class="footer-note">
-      Оригинальный макет · генерация в браузере · без внешних шаблонов
-    </p>
   </div>
 `
 

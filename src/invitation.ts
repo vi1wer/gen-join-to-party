@@ -336,6 +336,10 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
   const dateSize = capToWidth(ctx, when, MEDIUM, dateRefSize, X(670) - dateX)
   drawLeft(ctx, when, fontOf(MEDIUM, dateSize), dateX, inv2Baseline)
 
+  // Half-line gap under the date/time; keep relative spacing of everything below
+  ctx.save()
+  ctx.translate(0, Y(37) * 0.5)
+
   const adventure = 'В LaserLand нас ждет космическое приключение,'
   const adv = lineFromRef(ctx, adventure, MEDIUM, 579, 435)
   drawLeft(ctx, adventure, fontOf(MEDIUM, adv.size), X(66), adv.baseline)
@@ -367,6 +371,7 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
   drawLeft(ctx, contactTail, fontOf(MEDIUM, tailSize), tailX, contact.baseline)
 
   drawFooter(ctx, venue)
+  ctx.restore()
 }
 
 export function downloadCanvas(canvas: HTMLCanvasElement, filename: string): void {
@@ -391,11 +396,7 @@ function canvasToPngFile(canvas: HTMLCanvasElement, filename: string): Promise<F
 /** Shares the invitation PNG via the system sheet (messengers on phone). */
 export async function shareCanvas(canvas: HTMLCanvasElement, filename: string): Promise<'shared' | 'unsupported'> {
   const file = await canvasToPngFile(canvas, filename)
-  const payload: ShareData = {
-    files: [file],
-    title: 'Приглашение',
-    text: 'Приглашение на день рождения',
-  }
+  const payload: ShareData = { files: [file] }
   if (typeof navigator.share !== 'function' || !navigator.canShare?.(payload)) {
     return 'unsupported'
   }
