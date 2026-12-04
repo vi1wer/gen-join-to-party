@@ -134,15 +134,31 @@ function renderMinuteSlots(side: HTMLElement, hour: number, minute: number): voi
     .join('')
 }
 
+/** Scroll only inside the slots list — never the page (mobile was jumping down). */
+function scrollSlotIntoContainer(btn: HTMLElement | null): void {
+  const box = btn?.closest('.fp-time-slots') as HTMLElement | null
+  if (!btn || !box) return
+  const horizontal = getComputedStyle(box).flexDirection === 'row'
+  if (horizontal) {
+    const left = btn.offsetLeft
+    const right = left + btn.offsetWidth
+    if (left < box.scrollLeft) box.scrollLeft = left
+    else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth
+    return
+  }
+  const top = btn.offsetTop
+  const bottom = top + btn.offsetHeight
+  if (top < box.scrollTop) box.scrollTop = top
+  else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
+}
+
 function setActiveHour(side: HTMLElement, hour: number): void {
   side.querySelectorAll<HTMLButtonElement>('[data-hour]').forEach((btn) => {
     const active = Number(btn.dataset.hour) === hour
     btn.classList.toggle('is-active', active)
     btn.setAttribute('aria-selected', active ? 'true' : 'false')
   })
-  side.querySelector<HTMLButtonElement>(`[data-hour="${hour}"]`)?.scrollIntoView({
-    block: 'nearest',
-  })
+  scrollSlotIntoContainer(side.querySelector<HTMLButtonElement>(`[data-hour="${hour}"]`))
 }
 
 function setActiveMinute(side: HTMLElement, minute: number): void {
@@ -151,9 +167,12 @@ function setActiveMinute(side: HTMLElement, minute: number): void {
     btn.classList.toggle('is-active', active)
     btn.setAttribute('aria-selected', active ? 'true' : 'false')
   })
-  side.querySelector<HTMLButtonElement>(`[data-minute="${minute}"]`)?.scrollIntoView({
-    block: 'nearest',
-  })
+  scrollSlotIntoContainer(side.querySelector<HTMLButtonElement>(`[data-minute="${minute}"]`))
+}
+
+function keepPageScroll(y: number): void {
+  window.scrollTo(0, y)
+  requestAnimationFrame(() => window.scrollTo(0, y))
 }
 
 export function bindPartyDateTimePicker(
@@ -190,7 +209,9 @@ export function bindPartyDateTimePicker(
     enableTime: false,
     closeOnSelect: false,
     dateFormat: 'd.m.Y',
-    allowInput: false,
+    // allowInput:true so Flatpickr does NOT set readonly — mobile "Next"
+    // skips readonly fields and would jump from guest name to venue.
+    allowInput: true,
     disableMobile: true,
     onChange: (selectedDates, _str, instance) => {
       if (!selectedDates[0]) return
@@ -200,6 +221,24 @@ export function bindPartyDateTimePicker(
     onReady: (_dates, _str, instance) => {
       selectedHour = 17
       selectedMinute = 0
+
+      // Keep field in mobile tab/"Next" order, but block typing (picker only)
+      input.removeAttribute('readonly')
+      input.setAttribute('inputmode', 'none')
+      input.setAttribute('autocomplete', 'off')
+      const blockTyping = (e: Event): void => {
+        e.preventDefault()
+      }
+      input.addEventListener('beforeinput', blockTyping)
+      input.addEventListener('paste', blockTyping)
+      input.addEventListener('drop', blockTyping)
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab' || e.key === 'Escape') return
+        // Let Enter open/confirm via flatpickr focus; block character keys
+        if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete') {
+          e.preventDefault()
+        }
+      })
 
       sideEl = buildTimeSide(selectedHour, selectedMinute)
       instance.calendarContainer.classList.add('has-side-time')
@@ -233,13 +272,22 @@ export function bindPartyDateTimePicker(
       })
     },
     onOpen: (_dates, _str, instance) => {
+      const scrollY = window.scrollY
+      document.body.classList.add('fp-open')
+      keepPageScroll(scrollY)
+
       const current = clampPartyDate(instance.selectedDates[0] ?? defaultPartyDate())
       selectedHour = current.getHours()
       selectedMinute = current.getMinutes()
-      if (!sideEl) return
-      setActiveHour(sideEl, selectedHour)
-      renderMinuteSlots(sideEl, selectedHour, selectedMinute)
-      setActiveMinute(sideEl, selectedMinute)
+      if (sideEl) {
+        setActiveHour(sideEl, selectedHour)
+        renderMinuteSlots(sideEl, selectedHour, selectedMinute)
+        setActiveMinute(sideEl, selectedMinute)
+      }
+      keepPageScroll(scrollY)
+    },
+    onClose: () => {
+      document.body.classList.remove('fp-open')
     },
   })
 

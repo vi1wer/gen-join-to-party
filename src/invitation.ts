@@ -9,11 +9,12 @@ export type InvitationData = {
 }
 
 /**
- * A5 portrait @ 300 dpi
- * 148 × 210 mm → 1748 × 2480 px
+ * A5 portrait @ 300 dpi base, plus one footer line of bottom padding
+ * so the site sits one line above the card edge.
+ * 148 × 210 mm → 1748 × 2480 px (+ line gap)
  */
 export const CARD_W = 1748
-export const CARD_H = 2480
+const DESIGN_H = 2480
 
 /**
  * Layout is measured on the reference sample (724 × 1024 px).
@@ -22,9 +23,11 @@ export const CARD_H = 2480
 const SAMPLE_W = 724
 const SAMPLE_H = 1024
 const SX = CARD_W / SAMPLE_W
-const SY = CARD_H / SAMPLE_H
+const SY = DESIGN_H / SAMPLE_H
 const X = (v: number): number => v * SX
 const Y = (v: number): number => v * SY
+/** One footer text line — bottom margin under the site */
+export const CARD_H = DESIGN_H + Y(17)
 
 const PALETTE = {
   text: '#ffffff',
@@ -298,8 +301,8 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
 
   const guest = data.guestName.trim() || 'Дорогой Друг'
   const when = data.dateTime.trim() || '25 октября в 17:00'
-  const phone = (data.contactPhone.trim() || '+7 (950) 166-05-10').replace(/\s+/g, '')
-  const host = data.contactName.trim() || 'Юля'
+  const phone = (data.contactPhone.trim() || '+7(___)___-__-__').replace(/\s+/g, '')
+  const host = data.contactName.trim() || 'Имя'
   const venue = getVenue(data.venueId)
 
   drawCoverBackground(ctx, assets.bg, CARD_W, CARD_H)
@@ -366,7 +369,7 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
   const labelRight = drawLeft(ctx, contactLabel, fontOf(MEDIUM, contact.size), X(61), contact.baseline)
   const contactTail = `${phone} - ${host}`
   const tailX = labelRight + X(14)
-  const tailRefSize = sizeForInk(ctx, '+7(950)166-05-10 - Юля', MEDIUM, 266)
+  const tailRefSize = sizeForInk(ctx, '+7(___)___-__-__ - Имя', MEDIUM, 266)
   const tailSize = capToWidth(ctx, contactTail, MEDIUM, tailRefSize, X(670) - tailX)
   drawLeft(ctx, contactTail, fontOf(MEDIUM, tailSize), tailX, contact.baseline)
 

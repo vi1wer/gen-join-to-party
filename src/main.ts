@@ -15,7 +15,7 @@ import {
   formatRuDateTime,
   readPickerIso,
 } from './dateTime'
-import { bindRuPhoneMask } from './phoneMask'
+import { bindRuPhoneMask, normalizeRuPhoneDigits } from './phoneMask'
 import { VENUES, type VenueId } from './venues'
 
 const app = document.querySelector<HTMLDivElement>('#app')
@@ -38,18 +38,20 @@ app.innerHTML = `
           <div class="field">
             <label for="guestName">Имя гостя</label>
             <input id="guestName" name="guestName" type="text" maxlength="40"
-              placeholder="Например: Маша" value="" autocomplete="off" />
+              placeholder="Например: Маша" value="" autocomplete="off"
+              enterkeyhint="next" />
           </div>
 
           <div class="field">
-            <label for="dateTime">Дата и время</label>
+            <label for="dateTime">Дата и время <span class="req" aria-hidden="true">*</span></label>
             <input id="dateTime" name="dateTime" type="text"
-              class="datetime-input" placeholder="Когда праздник?" readonly />
+              class="datetime-input" placeholder="Когда праздник?" required
+              inputmode="none" autocomplete="off" enterkeyhint="next" />
           </div>
 
           <div class="field">
-            <label for="venueId">Адрес центра</label>
-            <select id="venueId" name="venueId" class="venue-select">
+            <label for="venueId">Адрес центра <span class="req" aria-hidden="true">*</span></label>
+            <select id="venueId" name="venueId" class="venue-select" required>
               <option value="" selected disabled>Куда приезжать?</option>
               ${VENUES.map(
                 (v) =>
@@ -59,16 +61,17 @@ app.innerHTML = `
           </div>
 
           <div class="field">
-            <label for="contactPhone">Телефон для связи</label>
+            <label for="contactPhone">Телефон для связи <span class="req" aria-hidden="true">*</span></label>
             <input id="contactPhone" name="contactPhone" type="tel"
               value="" autocomplete="tel" inputmode="tel" maxlength="18"
-              placeholder="+7 (___) ___-__-__" />
+              placeholder="+7 (___) ___-__-__" required enterkeyhint="next" />
           </div>
 
           <div class="field">
             <label for="contactName">Имя для связи</label>
             <input id="contactName" name="contactName" type="text" maxlength="24"
-              placeholder="Например: Мама Юля" value="" autocomplete="name" />
+              placeholder="Например: Мама Юля" value="" autocomplete="name"
+              enterkeyhint="done" />
           </div>
 
           <div class="actions">
@@ -84,7 +87,7 @@ app.innerHTML = `
               </svg>
             </button>
           </div>
-          <p class="status" id="status" aria-live="polite"></p>
+          <p class="status" id="status" aria-live="polite" hidden></p>
         </form>
       </section>
 
@@ -126,6 +129,45 @@ function setStatus(message: string, isError = false): void {
   if (!el) return
   el.textContent = message
   el.classList.toggle('error', isError)
+  el.hidden = !message
+}
+
+function setFieldInvalid(el: HTMLElement, invalid: boolean): void {
+  el.closest('.field')?.classList.toggle('is-invalid', invalid)
+}
+
+function validateRequired(): boolean {
+  const dateOk = Boolean(readPickerIso(dateTimeInput))
+  const venueOk = Boolean(venueSelect.value)
+  const phoneOk = normalizeRuPhoneDigits(phoneInput.value).length === 11
+
+  setFieldInvalid(dateTimeInput, !dateOk)
+  setFieldInvalid(venueSelect, !venueOk)
+  setFieldInvalid(phoneInput, !phoneOk)
+
+  const missing: string[] = []
+  if (!dateOk) missing.push('дату и время')
+  if (!venueOk) missing.push('адрес центра')
+  if (!phoneOk) missing.push('телефон для связи')
+
+  if (!missing.length) {
+    setStatus('')
+    return true
+  }
+
+  const message =
+    missing.length === 1
+      ? `Укажите ${missing[0]}`
+      : missing.length === 2
+        ? `Укажите ${missing[0]} и ${missing[1]}`
+        : `Укажите ${missing[0]}, ${missing[1]} и ${missing[2]}`
+  setStatus(message, true)
+
+  if (!dateOk) dateTimeInput.focus()
+  else if (!venueOk) venueSelect.focus()
+  else phoneInput.focus()
+
+  return false
 }
 
 const canvas = document.querySelector('#preview') as HTMLCanvasElement
@@ -175,10 +217,27 @@ async function init(): Promise<void> {
   }
 }
 
-bindPartyDateTimePicker(dateTimeInput, scheduleRefresh)
-bindRuPhoneMask(phoneInput, scheduleRefresh)
+bindPartyDateTimePicker(dateTimeInput, () => {
+  setFieldInvalid(dateTimeInput, false)
+  scheduleRefresh()
+})
+bindRuPhoneMask(phoneInput, () => {
+  if (normalizeRuPhoneDigits(phoneInput.value).length === 11) {
+    setFieldInvalid(phoneInput, false)
+  }
+  scheduleRefresh()
+})
 
-venueSelect.addEventListener('change', scheduleRefresh)
+function syncVenuePlaceholder(): void {
+  venueSelect.classList.toggle('is-placeholder', !venueSelect.value)
+}
+
+syncVenuePlaceholder()
+venueSelect.addEventListener('change', () => {
+  syncVenuePlaceholder()
+  setFieldInvalid(venueSelect, false)
+  scheduleRefresh()
+})
 
 for (const selector of ['#guestName', '#contactName']) {
   const input = document.querySelector(selector) as HTMLInputElement
@@ -186,6 +245,7 @@ for (const selector of ['#guestName', '#contactName']) {
 }
 
 downloadBtn.addEventListener('click', () => {
+  if (!validateRequired()) return
   refresh()
   downloadCanvas(canvas, invitationFilename())
   setStatus('Готово — файл скачан')
@@ -193,6 +253,7 @@ downloadBtn.addEventListener('click', () => {
 
 shareBtn.addEventListener('click', () => {
   void (async () => {
+    if (!validateRequired()) return
     refresh()
     const filename = invitationFilename()
     try {
