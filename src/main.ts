@@ -9,6 +9,7 @@ import {
   shareCanvas,
   waitForFonts,
   type InvitationData,
+  type InviteKind,
 } from './invitation'
 import {
   bindPartyDateTimePicker,
@@ -26,8 +27,8 @@ app.innerHTML = `
     <header class="hero">
       <h1>Создайте приглашение на праздник</h1>
       <p>
-        Введите имя гостя, дату, телефон и имя для связи,
-        после скачайте готовую картинку и отправьте в мессенджер другу.
+        Введите данные и нажмите кнопку сохранить или поделиться,
+        чтобы отправить готовую картинку другу.
       </p>
     </header>
 
@@ -36,7 +37,16 @@ app.innerHTML = `
         <h2>Данные приглашения</h2>
         <form class="form" id="invite-form">
           <div class="field">
-            <label for="guestName">Имя гостя</label>
+            <label for="inviteKind">Тип приглашения</label>
+            <select id="inviteKind" name="inviteKind" class="venue-select" required>
+              <option value="" selected disabled>Именной или один на всех?</option>
+              <option value="personal">Именной</option>
+              <option value="shared">Один на всех</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="guestName" id="guestNameLabel">Имя гостя</label>
             <input id="guestName" name="guestName" type="text" maxlength="40"
               placeholder="Например: Маша" value="" autocomplete="off"
               enterkeyhint="next" />
@@ -108,15 +118,30 @@ function escapeAttr(value: string): string {
     .replaceAll('>', '&gt;')
 }
 
+const inviteKindSelect = document.querySelector('#inviteKind') as HTMLSelectElement
+const guestNameInput = document.querySelector('#guestName') as HTMLInputElement
+const guestNameLabel = document.querySelector('#guestNameLabel') as HTMLLabelElement
 const dateTimeInput = document.querySelector('#dateTime') as HTMLInputElement
 const phoneInput = document.querySelector('#contactPhone') as HTMLInputElement
 const venueSelect = document.querySelector('#venueId') as HTMLSelectElement
+
+function readInviteKind(): InviteKind {
+  return inviteKindSelect.value === 'shared' ? 'shared' : 'personal'
+}
+
+function syncInviteKindUi(): void {
+  const shared = inviteKindSelect.value === 'shared'
+  guestNameLabel.textContent = shared ? 'Имя именинника' : 'Имя гостя'
+  guestNameInput.placeholder = shared ? 'Например: Гоша' : 'Например: Маша'
+  inviteKindSelect.classList.toggle('is-placeholder', !inviteKindSelect.value)
+}
 
 function readForm(): InvitationData {
   const iso = readPickerIso(dateTimeInput)
   const venueValue = venueSelect.value
   return {
-    guestName: (document.querySelector('#guestName') as HTMLInputElement).value,
+    inviteKind: inviteKindSelect.value ? readInviteKind() : 'personal',
+    guestName: guestNameInput.value,
     dateTime: iso ? formatRuDateTime(iso) : '',
     contactPhone: phoneInput.value,
     contactName: (document.querySelector('#contactName') as HTMLInputElement).value,
@@ -137,15 +162,18 @@ function setFieldInvalid(el: HTMLElement, invalid: boolean): void {
 }
 
 function validateRequired(): boolean {
+  const kindOk = Boolean(inviteKindSelect.value)
   const dateOk = Boolean(readPickerIso(dateTimeInput))
   const venueOk = Boolean(venueSelect.value)
   const phoneOk = normalizeRuPhoneDigits(phoneInput.value).length === 11
 
+  setFieldInvalid(inviteKindSelect, !kindOk)
   setFieldInvalid(dateTimeInput, !dateOk)
   setFieldInvalid(venueSelect, !venueOk)
   setFieldInvalid(phoneInput, !phoneOk)
 
   const missing: string[] = []
+  if (!kindOk) missing.push('тип приглашения')
   if (!dateOk) missing.push('дату и время')
   if (!venueOk) missing.push('адрес центра')
   if (!phoneOk) missing.push('телефон для связи')
@@ -160,10 +188,11 @@ function validateRequired(): boolean {
       ? `Укажите ${missing[0]}`
       : missing.length === 2
         ? `Укажите ${missing[0]} и ${missing[1]}`
-        : `Укажите ${missing[0]}, ${missing[1]} и ${missing[2]}`
+        : `Укажите ${missing.slice(0, -1).join(', ')} и ${missing[missing.length - 1]}`
   setStatus(message, true)
 
-  if (!dateOk) dateTimeInput.focus()
+  if (!kindOk) inviteKindSelect.focus()
+  else if (!dateOk) dateTimeInput.focus()
   else if (!venueOk) venueSelect.focus()
   else phoneInput.focus()
 
@@ -223,7 +252,6 @@ const datePicker = bindPartyDateTimePicker(dateTimeInput, () => {
 })
 
 // Desktop Enter / some keyboards: move guest → date explicitly
-const guestNameInput = document.querySelector('#guestName') as HTMLInputElement
 guestNameInput.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return
   e.preventDefault()
@@ -238,13 +266,20 @@ bindRuPhoneMask(phoneInput, () => {
   scheduleRefresh()
 })
 
-function syncVenuePlaceholder(): void {
-  venueSelect.classList.toggle('is-placeholder', !venueSelect.value)
+function syncSelectPlaceholder(select: HTMLSelectElement): void {
+  select.classList.toggle('is-placeholder', !select.value)
 }
 
-syncVenuePlaceholder()
+syncInviteKindUi()
+inviteKindSelect.addEventListener('change', () => {
+  syncInviteKindUi()
+  setFieldInvalid(inviteKindSelect, false)
+  scheduleRefresh()
+})
+
+syncSelectPlaceholder(venueSelect)
 venueSelect.addEventListener('change', () => {
-  syncVenuePlaceholder()
+  syncSelectPlaceholder(venueSelect)
   setFieldInvalid(venueSelect, false)
   scheduleRefresh()
 })

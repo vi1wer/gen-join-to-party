@@ -1,6 +1,10 @@
 import { getVenue, type Venue, type VenueId } from './venues'
 
+/** personal = именной (Приглашаю…), shared = один на всех (Приглашает…) */
+export type InviteKind = 'personal' | 'shared'
+
 export type InvitationData = {
+  inviteKind: InviteKind
   guestName: string
   dateTime: string
   contactPhone: string
@@ -299,7 +303,8 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
 
-  const guest = data.guestName.trim() || 'Дорогой Друг'
+  const shared = data.inviteKind === 'shared'
+  const guest = data.guestName.trim() || (shared ? 'Именинник' : 'Дорогой Друг')
   const when = data.dateTime.trim() || '25 октября в 17:00'
   const phone = (data.contactPhone.trim() || '+7(___)___-__-__').replace(/\s+/g, '')
   const host = data.contactName.trim() || 'Имя'
@@ -329,11 +334,15 @@ export function renderInvitation(canvas: HTMLCanvasElement, data: InvitationData
   drawCenter(ctx, guest, fontOf(MEDIUM, guestSize), X(361.5), guestLine.baseline)
 
   // Two-line invite, left edge 66–67, second line baseline +37
-  const invite1 = 'Приглашаю тебя на свой День рождения,'
-  const inv = lineFromRef(ctx, invite1, BOLD, 601, 335)
-  drawLeft(ctx, invite1, fontOf(BOLD, inv.size), X(67), inv.baseline)
+  // Shared («один на всех»): Приглашает; personal («именной»): Приглашаю
+  const invite1 = shared
+    ? 'Приглашает тебя на свой День рождения,'
+    : 'Приглашаю тебя на свой День рождения,'
+  const inv = lineFromRef(ctx, 'Приглашаю тебя на свой День рождения,', BOLD, 601, 335)
+  const inviteSize = capToWidth(ctx, invite1, BOLD, inv.size, X(670 - 67))
+  drawLeft(ctx, invite1, fontOf(BOLD, inviteSize), X(67), inv.baseline)
   const inv2Baseline = inv.baseline + Y(37)
-  const boldRight = drawLeft(ctx, 'который состоится', fontOf(BOLD, inv.size), X(66), inv2Baseline)
+  const boldRight = drawLeft(ctx, 'который состоится', fontOf(BOLD, inviteSize), X(66), inv2Baseline)
   const dateX = boldRight + X(20)
   const dateRefSize = sizeForInk(ctx, '25 октября в 17:00', MEDIUM, 261)
   const dateSize = capToWidth(ctx, when, MEDIUM, dateRefSize, X(670) - dateX)
@@ -417,6 +426,7 @@ export async function shareCanvas(canvas: HTMLCanvasElement, filename: string): 
 
 export function defaultData(): InvitationData {
   return {
+    inviteKind: 'personal',
     guestName: '',
     dateTime: '',
     contactPhone: '',
